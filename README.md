@@ -1,41 +1,63 @@
 # E-commerce REST API
 
-A backend-only E-commerce REST API built with Node.js, Express, and MongoDB.
+A backend-only REST API for an e-commerce application built with Node.js, Express, and MongoDB.
 
 ## Tech Stack
 
-- **Node.js** + **Express.js** — HTTP server and routing
-- **MongoDB** + **Mongoose** — Database and ODM
-- **JWT** — Stateless authentication
-- **bcryptjs** — Password hashing
-- **express-validator** — Request validation
-- **helmet** — Basic HTTP security headers
-- **morgan** — Request logging
+| | |
+|---|---|
+| Runtime | Node.js >= 18 (ESM) |
+| Framework | Express.js |
+| Database | MongoDB + Mongoose |
+| Auth | JWT + bcryptjs |
+| Validation | express-validator |
+| Security | helmet |
+| Logging | morgan |
+| Testing | Jest + Supertest |
+| Docs | Swagger UI (`/api/docs`) |
 
 ## Features
 
-- JWT-based authentication with role-based authorization (Admin / Customer)
-- Multi-level category management with unlimited nesting and circular-reference prevention
-- Product management with search, filtering, sorting, and pagination
-- Order management with atomic stock deduction and status transition validation
-- Centralized error handling with consistent response format
-- Integration tests with Jest + Supertest
+- JWT authentication with Admin / Customer role-based authorization
+- Multi-level category management — unlimited nesting, circular-reference prevention
+- Product management — search, category filtering, price filtering, sorting, pagination
+- Parent category filtering automatically includes all descendant categories
+- Order management — atomic stock deduction, status transition validation
+- Prices and totals always calculated server-side — never trusted from client
+- Embedded order items preserve purchase-time price snapshot
+- Centralized error handling with consistent JSON responses
+- Integration tests — 51 tests across auth, products, and orders
 
 ## Project Structure
 
 ```
-src/
-├── config/         # Database connection
-├── controllers/    # Route handlers (thin layer, delegates to services)
-├── middlewares/    # Auth, validation, error handling
-├── models/         # Mongoose schemas
-├── routes/         # Express routers
-├── services/       # Business logic
-├── validators/     # express-validator rule sets
-├── utils/          # Response helpers
-├── app.js          # Express app setup
-└── server.js       # Entry point
-tests/              # Integration tests
+ecommerce-api/
+├── src/
+│   ├── config/
+│   │   ├── db.js           # MongoDB connection
+│   │   └── swagger.js      # OpenAPI spec + Swagger UI
+│   ├── controllers/        # Thin route handlers — delegate to services
+│   ├── middlewares/
+│   │   ├── auth.js         # JWT authenticate + authorize
+│   │   ├── validate.js     # express-validator error handler
+│   │   ├── errorHandler.js # Centralized error handler
+│   │   └── docRoute.js     # Attaches swagger metadata to handlers
+│   ├── models/             # Mongoose schemas — User, Category, Product, Order
+│   ├── routes/             # Express routers
+│   ├── services/           # All business logic
+│   ├── validators/         # express-validator rule sets
+│   ├── utils/
+│   │   └── response.js     # sendSuccess / sendError helpers
+│   ├── app.js              # Express app setup
+│   └── server.js           # Entry point
+├── tests/
+│   ├── setup.js
+│   ├── auth.test.js
+│   ├── product.test.js
+│   └── order.test.js
+├── seed.js                 # Database seeder
+├── .env.example
+└── package.json
 ```
 
 ## Setup
@@ -52,8 +74,9 @@ git clone <repo-url>
 cd ecommerce-api
 npm install
 cp .env.example .env
-# Edit .env with your values
 ```
+
+Edit `.env` with your values.
 
 ### Environment Variables
 
@@ -68,14 +91,40 @@ NODE_ENV=development
 ### Run
 
 ```bash
-# Development (with auto-reload)
+# Development — auto-reload
 npm run dev
 
 # Production
 npm start
 ```
 
-## API Documentation
+### Seed Database
+
+Populates users, categories, products, and orders with sample data.
+
+```bash
+npm run seed
+```
+
+Seeded credentials:
+
+| Role | Email | Password |
+|------|-------|----------|
+| Admin | admin@example.com | admin123 |
+| Customer | alice@example.com | alice123 |
+| Customer | bob@example.com | bob123 |
+
+### API Documentation
+
+Swagger UI is available at:
+
+```
+http://localhost:5000/api/docs
+```
+
+---
+
+## API Reference
 
 ### Base URL
 
@@ -84,8 +133,6 @@ http://localhost:5000/api
 ```
 
 ### Authentication
-
-Include the JWT token in the `Authorization` header:
 
 ```
 Authorization: Bearer <token>
@@ -97,13 +144,12 @@ Authorization: Bearer <token>
 
 | Method | Endpoint | Access | Description |
 |--------|----------|--------|-------------|
-| POST | `/api/auth/register` | Public | Register a new user |
-| POST | `/api/auth/login` | Public | Login and receive JWT |
-| GET | `/api/auth/profile` | Authenticated | Get current user profile |
+| POST | `/auth/register` | Public | Register a new user |
+| POST | `/auth/login` | Public | Login and receive JWT |
+| GET | `/auth/profile` | Authenticated | Get current user profile |
 
-**Register**
 ```json
-POST /api/auth/register
+POST /auth/register
 {
   "name": "John Doe",
   "email": "john@example.com",
@@ -111,9 +157,8 @@ POST /api/auth/register
 }
 ```
 
-**Login**
 ```json
-POST /api/auth/login
+POST /auth/login
 {
   "email": "john@example.com",
   "password": "password123"
@@ -122,12 +167,12 @@ POST /api/auth/login
 
 ---
 
-### Users (Admin only)
+### Users
 
-| Method | Endpoint | Description |
-|--------|----------|-------------|
-| GET | `/api/users` | List all users |
-| PATCH | `/api/users/:id/status` | Toggle user active/inactive |
+| Method | Endpoint | Access | Description |
+|--------|----------|--------|-------------|
+| GET | `/users` | Admin | List all users |
+| PATCH | `/users/:id/status` | Admin | Toggle user active/inactive |
 
 ---
 
@@ -135,33 +180,32 @@ POST /api/auth/login
 
 | Method | Endpoint | Access | Description |
 |--------|----------|--------|-------------|
-| GET | `/api/categories` | Public | List all categories |
-| GET | `/api/categories/tree` | Public | Get full nested category tree |
-| GET | `/api/categories/:id` | Public | Get single category |
-| POST | `/api/categories` | Admin | Create category |
-| PATCH | `/api/categories/:id` | Admin | Update category |
-| DELETE | `/api/categories/:id` | Admin | Delete category |
+| GET | `/categories` | Public | Flat list of all categories |
+| GET | `/categories/tree` | Public | Full nested category tree |
+| GET | `/categories/:id` | Public | Get single category |
+| POST | `/categories` | Admin | Create category |
+| PATCH | `/categories/:id` | Admin | Update category |
+| DELETE | `/categories/:id` | Admin | Delete category |
 
-**Create Category**
 ```json
-POST /api/categories
+POST /categories
 {
   "name": "Electronics",
   "slug": "electronics",
-  "description": "Electronic products",
   "parent": null
 }
 ```
 
-**Create Sub-category**
 ```json
-POST /api/categories
+POST /categories
 {
   "name": "Mobiles",
   "slug": "mobiles",
-  "parent": "<electronics-category-id>"
+  "parent": "<electronics-id>"
 }
 ```
+
+Category deletion is blocked if the category has child categories or assigned products.
 
 ---
 
@@ -169,32 +213,26 @@ POST /api/categories
 
 | Method | Endpoint | Access | Description |
 |--------|----------|--------|-------------|
-| GET | `/api/products` | Public | List products with filters |
-| GET | `/api/products/:id` | Public | Get single product |
-| POST | `/api/products` | Admin | Create product |
-| PATCH | `/api/products/:id` | Admin | Update product |
-| DELETE | `/api/products/:id` | Admin | Delete product |
+| GET | `/products` | Public | List products with filters |
+| GET | `/products/:id` | Public | Get single product |
+| POST | `/products` | Admin | Create product |
+| PATCH | `/products/:id` | Admin | Update product |
+| DELETE | `/products/:id` | Admin | Delete product |
 
-**Product Listing Filters**
+**Filters**
 
 ```
-GET /api/products?search=phone
-GET /api/products?category=<categoryId>
-GET /api/products?minPrice=10000&maxPrice=50000
-GET /api/products?sort=price_asc        # price_asc | price_desc | newest | oldest
-GET /api/products?page=1&limit=10
+GET /products?search=samsung
+GET /products?category=<id>          # includes all descendant categories
+GET /products?minPrice=5000&maxPrice=50000
+GET /products?sort=price_asc         # price_asc | price_desc | newest | oldest
+GET /products?page=1&limit=10
 ```
 
-All filters can be combined:
-```
-GET /api/products?search=phone&category=<id>&minPrice=5000&sort=price_asc&page=1&limit=10
-```
+Filters can be combined freely.
 
-> Filtering by a parent category automatically includes all descendant categories.
-
-**Create Product**
 ```json
-POST /api/products
+POST /products
 {
   "name": "Samsung Galaxy S24",
   "sku": "SAM-S24-001",
@@ -213,35 +251,27 @@ POST /api/products
 
 | Method | Endpoint | Access | Description |
 |--------|----------|--------|-------------|
-| POST | `/api/orders` | Customer | Create an order |
-| GET | `/api/orders/my` | Customer | List own orders |
-| GET | `/api/orders/my/:id` | Customer | Get own order by ID |
-| GET | `/api/orders` | Admin | List all orders |
-| GET | `/api/orders/:id` | Admin | Get any order by ID |
-| PATCH | `/api/orders/:id/status` | Admin | Update order status |
+| POST | `/orders` | Customer | Create an order |
+| GET | `/orders/my` | Customer | List own orders |
+| GET | `/orders/my/:id` | Customer | Get own order by ID |
+| GET | `/orders` | Admin | List all orders |
+| GET | `/orders/:id` | Admin | Get any order by ID |
+| PATCH | `/orders/:id/status` | Admin | Update order status |
 
-**Create Order**
 ```json
-POST /api/orders
+POST /orders
 {
   "items": [
-    { "productId": "<product-id>", "quantity": 2 },
-    { "productId": "<product-id-2>", "quantity": 1 }
+    { "productId": "<id>", "quantity": 2 },
+    { "productId": "<id>", "quantity": 1 }
   ]
 }
 ```
 
-> Prices and totals are always calculated on the backend. Never send prices from the client.
+Only `productId` and `quantity` are accepted. Prices and totals are always calculated server-side.
 
-**Update Order Status**
-```json
-PATCH /api/orders/:id/status
-{
-  "status": "Confirmed"
-}
-```
+**Status transitions**
 
-Valid status transitions:
 ```
 Pending → Confirmed | Cancelled
 Confirmed → Processing | Cancelled
@@ -251,11 +281,16 @@ Delivered → (terminal)
 Cancelled → (terminal)
 ```
 
+```json
+PATCH /orders/:id/status
+{
+  "status": "Confirmed"
+}
+```
+
 ---
 
 ## Error Response Format
-
-All errors follow this consistent format:
 
 ```json
 {
@@ -264,25 +299,40 @@ All errors follow this consistent format:
 }
 ```
 
+---
+
 ## Testing
 
-Tests require a running MongoDB instance (uses a separate test database).
+Requires a running MongoDB instance. Tests use a separate database and clean up after themselves.
 
 ```bash
-# Set test DB in .env or export before running
+npm test
+```
+
+Or with an explicit test DB:
+
+```bash
 MONGODB_URI=mongodb://localhost:27017/ecommerce_test npm test
 ```
 
-Tests cover:
-- Auth registration, login, profile
-- Product CRUD and filtering
-- Order creation, stock deduction, status transitions
+**Coverage**
+
+- Auth — register, login, profile, validation, duplicate email, invalid token
+- Products — CRUD, role checks, search, filters, pagination, parent-category descendant filtering
+- Orders — create, stock deduction, access control, full status transition chain, invalid transitions
+
+---
 
 ## Key Implementation Decisions
 
-- **Embedded order items**: Product name, SKU, and price are stored inside each order so historical orders remain accurate even if the product is later updated or deleted.
-- **Atomic stock deduction**: Uses MongoDB `findOneAndUpdate` with a `$gte` stock condition inside a transaction to prevent overselling under concurrent requests.
-- **Recursive category tree**: All categories are loaded in a single query and the tree is built in memory — avoids N+1 queries.
-- **Circular reference prevention**: Before reparenting a category, all descendant IDs are collected and checked against the proposed new parent.
-- **Status transitions**: A simple transition map enforces valid order status progressions without complex state machine libraries.
-- **Price trust**: The server always uses the product price from the database. Client-submitted prices are ignored entirely.
+**Embedded order items** — name, SKU, and price are stored inside each order at purchase time. Historical orders stay accurate even if the product is later updated or deleted.
+
+**Atomic stock deduction** — uses `findOneAndUpdate` with `{ stock: { $gte: quantity } }` to prevent overselling. Wrapped in a MongoDB transaction on replica sets; falls back to sequential atomic updates on standalone MongoDB.
+
+**Recursive category tree** — all categories are loaded in a single query and the tree is assembled in memory. No N+1 queries regardless of nesting depth.
+
+**Circular reference prevention** — before reparenting a category, all descendant IDs are collected recursively and checked against the proposed new parent.
+
+**Status transition map** — a plain object enforces valid order status progressions without any state machine library.
+
+**Price trust** — the server always reads price from the database. Any price sent by the client is ignored.
